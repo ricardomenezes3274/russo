@@ -20,10 +20,11 @@ const IC = {
 
 /* ---------- memória: fica no aparelho, atualização não apaga ---------- */
 const CHAVE = 'russo-dario';
-const NOVO = () => ({ v: 1, criado: hoje(), cards: {}, meus: [], partes: {}, dias: {}, seq: 0, ultimo: '', sons: { certo: 0, total: 0 }, diario: [], filmes: {}, voz: 0, mod: 0 });
+const NOVO = () => ({ v: 1, criado: hoje(), cards: {}, meus: [], partes: {}, dias: {}, seq: 0, ultimo: '', sons: { certo: 0, total: 0 }, diario: [], filmes: {}, voz: 0, mod: 0, pen: {}, conv: '' });
 let S = (() => { try { return Object.assign(NOVO(), JSON.parse(localStorage.getItem(CHAVE)) || {}); } catch (e) { return NOVO(); } })();
+S = migra(S);
 const salva = () => { S.mod = Date.now(); try { localStorage.setItem(CHAVE, JSON.stringify(S)); } catch (e) { aviso('Não consegui salvar. Faz um backup em Ajustes.'); } };
-const dia = (d = hoje()) => (S.dias[d] = S.dias[d] || { f: {}, min: 0, novas: 0 });
+const dia = (d = hoje()) => (S.dias[d] = S.dias[d] || { f: {}, mn: {}, min: 0, novas: 0 });
 let tAviso; const aviso = (m) => { const a = $('#aviso'); a.textContent = m; a.className = 'v'; clearTimeout(tAviso); tAviso = setTimeout(() => (a.className = ''), 3400); };
 
 /* ---------- voz ---------- */
@@ -63,6 +64,7 @@ const ITENS = {};
 JASEI.forEach((x) => (ITENS[x.id] = { ...x, de: 'O que tu já sabia' }));
 AULAS.forEach((a) => ['p1', 'p2'].forEach((p) => a[p] && a[p].frases.forEach((x) => (ITENS[x.id] = { ...x, de: a.titulo, aula: a.id, parte: p }))));
 FILMES.forEach((v) => v.pal.forEach((x) => (ITENS[x.id] = { ...x, de: 'Desenhos' })));
+PEN.forEach((x) => (ITENS[x.id] = x));
 const item = (id) => ITENS[id] || S.meus.find((m) => m.id === id);
 // cada item vira 2 cards: ":o" ouvir e entender, ":f" ver em português e falar
 function entra(id, ini) { [':f', ':o'].forEach((k, i) => { if (!S.cards[id + k]) S.cards[id + k] = ini ? { s: 9, d: 5, u: Date.now() - 9 * DIA, v: ini + i * DIA * 2, n: 1, e: 0 } : { s: 0, d: 0, u: 0, v: amanha() + (k === ':o' ? 0 : 1), n: 0, e: 0 }; }); }
@@ -87,10 +89,11 @@ function plano() {
   return r;
 }
 function concluiu(k, min) {
-  const d = dia(); if (!d.f[k]) { d.f[k] = 1; d.min += min; }
+  const d = dia(); if (!d.f[k]) { d.f[k] = 1; d.min += min; d.mn[k] = (d.mn[k] || 0) + min; }
   const todos = plano().every((p) => d.f[p.k]);
   if (todos && S.ultimo !== hoje()) { S.seq = S.ultimo && difDias(S.ultimo, hoje()) === 1 ? S.seq + 1 : 1; S.ultimo = hoje(); }
-  salva(); return todos;
+  if (todos) d.ok = 1;
+  salva(); sincroniza(); return todos;
 }
 const seqViva = () => (S.ultimo && difDias(S.ultimo, hoje()) <= 1 ? S.seq : 0);
 
@@ -102,6 +105,7 @@ const nav = () => `<nav aria-label="Abas">${[['hoje', 'Hoje'], ['cards', 'Cards'
 const vai = (k) => { sess = null; aba = k; ({ hoje: tHoje, cards: tCards, sons: tSons, mapa: tMapa, ver: tVer, ajustes: tAjustes, diario: tDiario })[k](); };
 
 function tHoje() {
+  abastece();
   const p = plano(), d = dia(), ag = p.find((x) => !d.f[x.k]), tudo = !ag, min = p.filter((x) => !d.f[x.k]).reduce((a, x) => a + x.m, 0), n = seqViva();
   casca(`<main class="tela"><header style="position:relative;background:var(--v);color:var(--cl);overflow:hidden;flex:none;padding:calc(24px + env(safe-area-inset-top)) 22px 30px">
 <svg aria-hidden="true" viewBox="0 0 390 262" preserveAspectRatio="xMaxYMax slice" style="position:absolute;inset:0;width:100%;height:100%"><path d="M390 0V262H150z" fill="#8E0F14"/><g transform="translate(-6 46)"><circle cx="318" cy="92" r="60" fill="#F3E7CF"/><path d="M318 50l10.100 30.100h31.700l-25.600 18.700 9.700 30.200-25.900-18.500-25.900 18.500 9.700-30.200-25.600-18.700h31.700z" fill="#C4161C"/></g><path d="M176 262L390 150V168L210 262z" fill="#E9B23C"/><path d="M236 262L390 181V190L253 262z" fill="#F3E7CF"/></svg>
@@ -109,11 +113,12 @@ function tHoje() {
 <div style="font-weight:500">${SEM[new Date().getDay()]}</div><h1 class="t" lang="ru" style="font-size:41px;margin-top:4px">СЕГОДНЯ</h1><div>hoje</div>
 <div class="t" style="font-size:30px;margin-top:22px">${n} ${n === 1 ? 'dia' : 'dias'}</div><div style="font-size:15px;margin-top:2px">${n ? 'sem parar' : 'começa hoje'}</div></div></header>
 <div class="pad cresce"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-size:18px">Teu caminho</h2><span class="sub pq">${tudo ? 'dia feito' : min + ' min'}</span></div>
-<div>${p.map((x, i) => `<button class="passo ${d.f[x.k] ? 'feito' : x === ag ? 'agora' : ''}" data-a="passo" data-k="${x.k}"><span class="num">${d.f[x.k] ? IC.ok : i + 1}</span><span class="m"><b>${x.t}</b><small>${x.s}</small></span><small class="sub" style="font-size:14px">${x.m} min</small></button>`).join('')}</div>
+<div>${p.map((x, i) => `<button class="passo ${d.f[x.k] ? 'feito' : x === ag ? 'agora' : ''}" data-a="passo" data-k="${x.k}"><span class="num">${d.f[x.k] ? IC.ok : i + 1}</span><span class="m"><b>${x.t}</b><small>${x.s}</small></span><small class="sub" style="font-size:14px">${x.m} min</small></button>`).join('')}</div>${penConvite()}
 <div style="margin-top:auto;padding-top:12px">${tudo ? (PARTES.some((x) => !S.partes[x.k]) ? '<button class="bt p" data-a="extra">Fazer mais uma aula</button>' : '<button class="bt p" data-a="resumo">Bloco 1 fechado: copiar resumo</button>') : `<button class="bt" data-a="passo" data-k="${ag.k}" id="comecar">${Object.keys(d.f).length ? 'Continuar' : 'Começar'}</button>${d.f.rev || d.corrido ? '' : '<button class="bt f" data-a="corrido">Dia corrido: só 10 min</button>'}`}</div></div></main>`);
 }
 
 function tCards() {
+  abastece();
   const nv = vencidos().length, q = limpo(busca).toLowerCase(), ids = [...new Set(Object.keys(S.cards).map((x) => x.split(':')[0]))].filter(item);
   const gr = {}; ids.map(item).filter((x) => !q || limpo(x.ru).toLowerCase().includes(q) || x.pt.toLowerCase().includes(q)).forEach((x) => (gr[x.de || 'Meus cards'] = gr[x.de || 'Meus cards'] || []).push(x));
   const dif = Object.values(S.cards).filter((c) => c.e >= 3).length;
@@ -121,7 +126,7 @@ function tCards() {
   casca(`<main class="tela"><div class="pad" style="padding-top:calc(28px + env(safe-area-inset-top))"><h1 class="t" style="font-size:34px">Cards</h1><p class="sub" style="margin-top:6px">${ids.length} palavras e frases${dif ? `, ${dif} te dando trabalho` : ''}. As das aulas entram sozinhas.</p>
 <button class="bt" style="margin-top:16px" data-a="passo" data-k="rev">${nv ? `Revisar ${Math.min(nv, 20)}` : 'Praticar 10 mesmo assim'}</button>
 <div class="g2" style="margin-top:10px"><button class="op" style="min-height:50px;font-size:16px" data-a="novo">Criar card</button><button class="op" style="min-height:50px;font-size:16px" data-a="pacote">Colar pacote</button></div>
-<div id="extra"></div><label for="busca" style="display:block;font-weight:700;margin:20px 0 6px">Buscar</label><input id="busca" value="${esc(busca)}" autocomplete="off" placeholder="em russo ou português">
+<div id="extra"></div>${penBotao()}<label for="busca" style="display:block;font-weight:700;margin:20px 0 6px">Buscar</label><input id="busca" value="${esc(busca)}" autocomplete="off" placeholder="em russo ou português">
 ${Object.entries(gr).map(([n, xs]) => `<h2 style="font-size:17px;margin:22px 0 2px">${esc(n)}</h2>${xs.map((x) => `<div class="passo" style="cursor:default"><span class="m"><b style="font-size:18px">${ru(x.ru)}</b><small>${esc(x.pt)}</small></span>${btSom(x.ru)}</div>`).join('')}`).join('') || '<p style="margin-top:20px">Nada com esse nome.</p>'}</div></main>`);
   if (foco) { const b = $('#busca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
 }
@@ -151,7 +156,7 @@ function tVer() {
 }
 
 function tDiario() {
-  const u = S.diario[S.diario.length - 1];
+  const u = S.diario.filter((x) => !x.ok).pop();
   casca(`<main class="tela"><div class="topo"><button class="x" data-a="aba" data-k="hoje" aria-label="Voltar">${IC.x}</button><b>Uma vez por semana</b></div><div class="pad cresce"><h1 class="t" style="font-size:34px">Conta teu dia</h1><p style="margin-top:8px">Do jeito que der. Errar aqui é o objetivo.</p>
 <label for="txt" style="font-weight:700;margin:16px 0 6px">1. O que tu fez ontem?</label><textarea id="txt" lang="ru" rows="4" placeholder="Вчера я...">${esc(u && !u.ok ? u.t : '')}</textarea>
 <button class="bt p" style="margin-top:10px" data-a="copiaDiario">Copiar pra corrigir no Claude</button>
@@ -166,7 +171,7 @@ function tAjustes() {
 <div class="g2">${[[seqViva(), 'dias seguidos'], [min + ' min', 'nos últimos 7 dias'], [`${ps} de ${PARTES.length}`, 'partes de aula'], [new Set(Object.keys(S.cards).map((x) => x.split(':')[0])).size, 'frases nos cards']].map(([a, b]) => `<div style="background:var(--p);color:var(--cl);padding:16px"><div class="t" style="font-size:26px">${a}</div><div class="pq">${b}</div></div>`).join('')}</div>
 <h2 style="font-size:18px;margin:26px 0 6px">Voz em russo</h2><p>${vozRu ? 'Tá funcionando neste aparelho.' : 'Ainda não achei uma voz russa aqui.'}</p><button class="op" style="margin-top:10px" data-a="fala" data-t="Приве́т! Как дела́?">Testar o som</button>
 <p class="sub" style="margin-top:12px;font-size:15px"><b>iPhone:</b> Ajustes, Acessibilidade, Conteúdo Falado, Vozes, Russo, baixa a Milena.<br><b>Samsung:</b> Configurações, busca "texto em voz", idioma, Russo. Depois fecha e abre o app.</p>
-<h2 style="font-size:18px;margin:26px 0 6px">Backup</h2><p>Teu progresso mora neste aparelho e as atualizações não mexem nele. O backup serve pra trocar de celular.</p>
+${secSinc()}<h2 style="font-size:18px;margin:26px 0 6px">Backup</h2><p>Teu progresso mora neste aparelho e as atualizações não mexem nele. O backup serve pra trocar de celular.</p>
 <div class="g2" style="margin-top:12px"><button class="op" data-a="baixa">Salvar backup</button><button class="op" data-a="sobe">Abrir backup</button></div><input type="file" id="arq" accept=".json,application/json" hidden>
 <h2 style="font-size:18px;margin:26px 0 6px">Conversar com o Claude</h2><p>Copia um texto com tudo que tu já aprendeu. Cola no Claude e abre o modo de voz.</p><button class="op" style="margin-top:12px" data-a="conversa">Copiar conversa</button>
 <p class="sub" style="margin-top:28px;font-size:14px">Fontes Russo One e Rubik (licença OFL). Repetição espaçada com o algoritmo aberto FSRS.</p></div></main>`);
@@ -176,7 +181,7 @@ function tAjustes() {
 const topoS = () => `<div class="topo"><button class="x" data-a="sair" aria-label="Sair">${IC.x}</button><div class="barra" role="progressbar" aria-valuenow="${Math.round(100 * sess.i / sess.p.length)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${100 * sess.i / sess.p.length}%"></i></div></div>`;
 function abre(tipo, passos, extra = {}) { if (!passos.length) return; sess = { tipo, p: passos, i: 0, ok: 0, tot: 0, ...extra }; passo(); }
 function segue() { sess.i++; sess.i >= sess.p.length ? termina() : passo(); }
-function passo() { const p = sess.p[sess.i]; sess.est = {}; TELA[p.t](p); }
+function passo() { const p = sess.p[sess.i]; if (p.t === 'card' && !(S.cards[p.id] && item(p.id.split(':')[0]))) return segue(); sess.est = {}; TELA[p.t](p); }
 const tela = (m, fundo) => casca(`<main class="tela" ${fundo ? `style="${fundo}"` : ''}>${topoS()}${m}</main>`, false);
 const auto = (t) => { if (vozRu) { clearTimeout(auto.t); auto.t = setTimeout(() => fala(t), 280); } };
 
@@ -264,7 +269,7 @@ ${ouvir ? `<div style="margin:22px 0;display:flex;align-items:center;gap:14px">$
     tela(`<div class="pad cresce"><h1 style="font-size:20px">${l === 'f' ? 'Fala em russo, em voz alta' : 'O que quer dizer?'}</h1><div style="position:relative;flex:1;min-height:340px;margin-top:14px;background:var(--v);color:var(--cl);overflow:hidden;padding:26px 24px;display:flex;flex-direction:column">
 <svg aria-hidden="true" viewBox="0 0 350 470" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><path d="M0 330L350 210V470H0z" fill="#8E0F14"/><path d="M0 316L350 196V208L0 328z" fill="#E9B23C"/></svg>
 <div style="position:relative;display:flex;flex-direction:column;flex:1">${vt ? `<div style="font-size:18px">${esc(l === 'f' ? x.pt : '')}</div><div style="font-size:${x.ru.length > 22 ? 32 : 40}px;font-weight:700;line-height:1.15;margin-top:6px">${ru(x.ru).replace(/<mark>/g, '<mark style="background:var(--cl);color:var(--ve)">')}</div><div style="margin-top:auto;padding-top:16px">${l === 'o' ? `<div style="font-size:21px;font-weight:700">${esc(x.pt)}</div>` : ''}<div style="font-size:18px;font-weight:500">${esc(x.fala || '')}</div>${x.nota ? `<div style="font-size:15px;margin-top:6px">${x.nota}</div>` : ''}</div>` : `${frente}<div style="margin-top:auto;font-size:16px">${dif ? `<b>Esse tá te pegando.</b> ${x.nota}` : 'Tenta lembrar antes de virar.'}</div>`}</div></div>
-<div style="display:flex;align-items:center;gap:12px;padding-top:14px">${vt || cego ? btSom(x.ru) : ''}${vt ? `<span class="sub pq">Como foi?</span>${x.aula ? `<button class="bt f" style="width:auto;margin-left:auto;font-size:15px;text-decoration:underline" data-a="veraula" data-k="${x.aula}">ver na aula</button>` : ''}` : `<button class="bt p" data-a="virar" id="virar">Virar</button>`}</div>
+<div style="display:flex;align-items:center;gap:12px;padding-top:14px">${vt || cego ? btSom(x.ru) : ''}${vt ? `<span class="sub pq">Como foi?</span>${x.aula ? `<button class="bt f" style="width:auto;margin-left:auto;font-size:15px;text-decoration:underline" data-a="veraula" data-k="${x.aula}">ver na aula</button>` : ''}` : `<button class="bt p" style="flex:1;width:auto" data-a="virar" id="virar">Virar</button>`}</div>
 ${vt ? `<div class="g4" style="margin-top:12px">${[['Errei', 'p'], ['Difícil', 'd'], ['Bom', ''], ['Fácil', 'o']].map(([n, cl], i) => `<button class="bt ${cl}" style="flex-direction:column;gap:2px;min-height:66px;padding:4px;font:700 16px Rubik,sans-serif;${cl === 'd' ? 'background:var(--c2);color:var(--p)' : ''}" data-a="nota" data-g="${i + 1}">${n}<span style="font-weight:400;font-size:13px">${g[i]}</span></button>`).join('')}</div>` : ''}</div>`);
     $('.tela').style.animation = vt ? 'none' : ''; if ((cego && !vt) || (vt && l === 'f')) auto(x.ru);
   },
@@ -308,12 +313,12 @@ function termina() {
   const { tipo, P, F, livre } = sess; let t, m, lista = [], todos;
   if (tipo === 'aula') {
     const nova = !S.partes[P.k]; S.partes[P.k] = S.partes[P.k] || hoje(); P.a[P.p].frases.forEach((x) => entra(x.id)); if (nova) dia().novas += P.a[P.p].frases.length;
-    dia().extra = 0; todos = concluiu('aula', 15); t = 'Aula feita'; lista = P.a[P.p].frases.slice(0, 3).map((x) => [x.ru, x.pt]); if (!lista.length) lista = P.a[P.p].historia;
+    if (dia().extra) delete dia().f.aula; dia().extra = 0; todos = concluiu('aula', 15); t = 'Aula feita'; lista = P.a[P.p].frases.slice(0, 3).map((x) => [x.ru, x.pt]); if (!lista.length) lista = P.a[P.p].historia;
     m = P.a.revisao ? 'Bloco 1 fechado. Compara com o que tu escreveu no teste.' : `${P.a[P.p].frases.length} frases entraram nos teus cards.`;
   } else if (tipo === 'rev') { todos = livre ? false : concluiu('rev', 5); t = 'Revisão feita'; m = `${sess.vistos || 0} cards. Os que tu errou voltam logo.`; }
   else if (tipo === 'sons') { todos = concluiu('sons', 4); t = 'Ouvido treinado'; m = `${sess.ok} de ${sess.tot} de primeira.`; }
   else if (tipo === 'eco') { todos = concluiu('eco', 5); t = 'Boca treinada'; m = 'Repetir em voz alta é o que faz a frase sair sozinha.'; }
-  else if (tipo === 'ver') { S.filmes[F.id] = hoje(); F.pal.forEach((x) => entra(x.id)); todos = concluiu('ver', 15); t = 'Desenho visto'; m = 'As 4 palavras entraram nos teus cards.'; }
+  else if (tipo === 'ver') { S.filmes[F.id] = hoje(); F.pal.forEach((x) => S.cards['p-' + chaveRu(x.ru).replace(/ /g, '_') + ':f'] || entra(x.id)); todos = concluiu('ver', 15); t = 'Desenho visto'; m = 'As 4 palavras entraram nos teus cards.'; }
   salva(); sess = null; todos ? tFim() : tPasso(t, m, lista);
 }
 function tPasso(t, m, lista) {
@@ -346,7 +351,12 @@ const aprendi = () => [...new Set(Object.keys(S.cards).map((x) => x.split(':')[0
 const conversa = () => `Tu é meu parceiro de conversa em russo. Sou o Dário, brasileiro, nível A1 entrando no A2.\nRegras: uma frase curta por vez, devagar, e espera minha resposta. Usa quase só o que eu já sei (lista abaixo), com no máximo 2 palavras novas. Se eu errar, repete minha frase do jeito certo e segue. Se eu travar, dá uma dica em português. Quando eu disser "acabou", mostra meus 3 principais erros.\nTema: o que eu fiz ontem.\nO que eu já sei: ${aprendi().join('; ')}.`;
 const corrige = (t) => `Corrige meu texto em russo. Sou brasileiro, nível A1 entrando no A2.\nMeu texto: "${t}"\n1. Mostra a versão certa, natural e simples.\n2. Explica cada erro em uma linha, em português simples, sem termo técnico.\n3. No fim, escreve de 3 a 5 linhas pra eu colar no meu app, exatamente neste formato, sem mais nada na linha:\nfrase em russo | tradução em português`;
 function resumo() { const d = Object.entries(S.cards).filter(([, c]) => c.e > 0).sort((a, b) => b[1].e - a[1].e).slice(0, 15).map(([id, c]) => { const x = item(id.split(':')[0]); return x ? `${limpo(x.ru)} (${x.pt}): errei ${c.e}x ${id.endsWith(':f') ? 'falando' : 'ouvindo'}` : ''; }).filter(Boolean); return `Terminei o bloco 1 do meu app de russo.\nSequência: ${seqViva()} dias. Sílaba forte: ${S.sons.certo} de ${S.sons.total}.\nO que mais errei:\n${d.join('\n') || 'nada errado'}\nMeus últimos textos: ${S.diario.filter((x) => x.ok).slice(-3).map((x) => x.t).join(' / ') || 'nenhum'}\nEscreve o bloco 2 em cima disso.`; }
-function linhas(t) { let n = 0; t.split('\n').forEach((l) => { const m = l.replace(/^[-*\d.\s]+(?=[А-Яа-яЁё])/, '').split('|'); if (m.length < 2 || !/[а-яё]/i.test(m[0])) return; const r = m[0].trim().replace(/[\[\]]/g, ''), p = m[1].trim(); if (!r || !p) return; const ja = [...Object.values(ITENS), ...S.meus].find((x) => limpo(x.ru).toLowerCase() === limpo(r).toLowerCase()); if (ja && S.cards[ja.id + ':f']) return; const id = 'm' + Date.now().toString(36) + n; S.meus.push({ id, ru: r, pt: p, fala: '', de: 'Meus cards' }); entra(id); n++; }); salva(); return n; }
+function linhas(t) { let n = 0; t.split('\n').forEach((l) => { const m = l.replace(/^[-*\d.\s]+(?=[А-Яа-яЁё])/, '').split('|'); if (m.length < 2 || !/[а-яё]/i.test(m[0])) return; const r = m[0].trim().replace(/[\[\]]/g, ''), p = m[1].trim(); if (!r || !p) return; const ja = [...Object.values(ITENS), ...S.meus].find((x) => limpo(x.ru).toLowerCase() === limpo(r).toLowerCase()); if (ja && S.cards[ja.id + ':f']) return; const id = 'm' + Date.now().toString(36) + APARELHO + n; S.meus.push({ id, ru: r, pt: p, fala: '', de: 'Meus cards' }); entra(id); n++; }); salva(); return n; }
+
+// Texto novo entra no lugar do rascunho que tava na tela. "sub" lembra qual foi, pra ele não voltar do outro aparelho.
+function guardaTexto(x) { const r = S.diario.filter((y) => !y.ok).pop(); S.diario = S.diario.filter((y) => y !== r); S.diario.push({ ...x, m: Math.max(Date.now(), 1 + Math.max(0, ...S.diario.map((y) => y.m || 0), r ? r.m : 0)), ...(r ? { sub: [...(r.sub || []), r.m] } : {}) }); }
+// Cada aparelho conta os sons dele, e o total é a soma
+function contaSom(ok) { const z = (S.sonsPor[APARELHO] = S.sonsPor[APARELHO] || { certo: 0, total: 0 }); z.total++; S.sons.total++; if (ok) { z.certo++; S.sons.certo++; } }
 
 /* ---------- gravação ---------- */
 let rec; async function grava() {
@@ -359,7 +369,7 @@ let rec; async function grava() {
 const A = {
   aba: (b) => vai(b.dataset.k), fala: (b) => fala(b.dataset.t, b.dataset.d), passo: (b) => comeca(b.dataset.k),
   corrido() { dia().corrido = 1; salva(); comeca('rev'); }, extra() { if (dia().corrido) delete dia().corrido; else dia().extra = 1; delete dia().f.aula; salva(); comeca('aula'); },
-  sair() { if (rec && rec.state === 'recording') rec.stop(); if (temFala) speechSynthesis.cancel(); const v = sess && sess.volta; sess = null; v ? vai(v) : vai(aba); },
+  sair() { if (rec && rec.state === 'recording') rec.stop(); if (temFala) speechSynthesis.cancel(); const v = sess && sess.volta; if (sess && sess.tipo === 'peneira') sincroniza(); sess = null; v ? vai(v) : vai(aba); },
   segue() { segue(); }, resp: responde,
   troca(b) { const e = sess.est; e.mexeu = 1; if (b.dataset.q) e.q = +b.dataset.q; if (b.dataset.o) e.o = +b.dataset.o; e.visto.add(e.q + '.' + e.o); TELA.troca(sess.p[sess.i]); fala2(e.txt); },
   faltam: () => aviso('Troca quem ou o quê e fala a frase em voz alta.'),
@@ -367,7 +377,7 @@ const A = {
   tira(b) { const e = sess.est; if (e.fim) return; e.mexeu = 1; e.r.splice(+b.dataset.n, 1); TELA.monta(sess.p[sess.i]); },
   virar() { sess.est.v = 1; TELA.card(sess.p[sess.i]); },
   nota(b) { const g = +b.dataset.g, p = sess.p[sess.i]; S.cards[p.id] = proximo(S.cards[p.id], g); delete S.cards[p.id].dias; sess.vistos++; if (g === 1) sess.p.push({ t: 'card', id: p.id }); salva(); segue(); },
-  sil(b) { const e = sess.est, w = palavra(sess.p[sess.i].s), n = +b.dataset.n; if (e.r === w.i) return; e.mexeu = 1; if (!e.err && n !== w.i) { sess.tot++; S.sons.total++; } if (n === w.i) { if (!e.err) { sess.ok++; sess.tot++; S.sons.certo++; S.sons.total++; } e.r = n; } else e.err = [...(e.err || []), n]; salva(); TELA.silaba(sess.p[sess.i]); fala2(w.txt); },
+  sil(b) { const e = sess.est, w = palavra(sess.p[sess.i].s), n = +b.dataset.n; if (e.r === w.i) return; e.mexeu = 1; if (!e.err && n !== w.i) { sess.tot++; contaSom(0); } if (n === w.i) { if (!e.err) { sess.ok++; sess.tot++; contaSom(1); } e.r = n; } else e.err = [...(e.err || []), n]; salva(); TELA.silaba(sess.p[sess.i]); fala2(w.txt); },
   grava, async compara() { const e = sess.est; await fala(sess.p[sess.i].x.ru); const a = new Audio(e.url); a.play().catch(() => aviso('Não consegui tocar a gravação.')); },
   revela(b) { b.innerHTML = `<b style="font-size:18px">${ru(b.dataset.t)}</b>`; fala2(b.dataset.t); },
   achei(b) { const e = sess.est; e.mexeu = 1; e.f[b.dataset.n] = !e.f[b.dataset.n]; TELA.caca(sess.p[sess.i]); }, filme: (b) => filme(b.dataset.k),
@@ -378,15 +388,15 @@ const A = {
   salvaNovo() { const n = linhas($('#nr').value + '|' + $('#np').value); if (!n) return aviso('Preenche os dois, com a frase em letra russa. Se já existe, não repito.'); tCards(); aviso('Card criado. Aparece amanhã.'); },
   pacote() { $('#extra').innerHTML = `<div style="background:var(--c2);padding:16px;margin-top:12px"><label for="pc" style="font-weight:700">Uma por linha: russo | português</label><textarea id="pc" rows="5" style="margin:6px 0 12px" placeholder="Я люблю футбол | Eu amo futebol"></textarea><button class="bt p" data-a="salvaPacote">Adicionar</button></div>`; $('#pc').focus(); },
   salvaPacote() { const n = linhas($('#pc').value); if (!n) return aviso('Não achei linha nova no formato russo | português.'); tCards(); aviso(n === 1 ? '1 card novo.' : `${n} cards novos.`); },
-  async copiaDiario() { const t = $('#txt').value.trim(); if (!t) { aviso('Escreve pelo menos uma frase.'); return $('#txt').focus(); } S.diario = S.diario.filter((x) => x.ok); S.diario.push({ d: hoje(), t }); salva(); copia(corrige(t), 'Copiado. Cola no Claude e volta com os cards.'); },
-  guardaDiario() { const t = $('#txt').value.trim(); if (!t) { aviso('Escreve pelo menos uma frase.'); return $('#txt').focus(); } const n = linhas($('#cor').value); S.diario = S.diario.filter((x) => x.ok); S.diario.push({ d: hoje(), t, ok: 1 }); const todos = concluiu('dir', 10); aba = 'hoje'; todos ? tFim() : tPasso('Texto guardado', n ? `${n} cards novos com os teus erros.` : 'Daqui a um mês tu relê e vê a diferença.', []); },
+  async copiaDiario() { const t = $('#txt').value.trim(); if (!t) { aviso('Escreve pelo menos uma frase.'); return $('#txt').focus(); } guardaTexto({ d: hoje(), t }); salva(); copia(corrige(t), 'Copiado. Cola no Claude e volta com os cards.'); },
+  guardaDiario() { const t = $('#txt').value.trim(); if (!t) { aviso('Escreve pelo menos uma frase.'); return $('#txt').focus(); } const n = linhas($('#cor').value); guardaTexto({ d: hoje(), t, ok: 1 }); const todos = concluiu('dir', 10); aba = 'hoje'; todos ? tFim() : tPasso('Texto guardado', n ? `${n} cards novos com os teus erros.` : 'Daqui a um mês tu relê e vê a diferença.', []); },
   baixa() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = `russo-backup-${hoje()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, sobe: () => $('#arq').click(),
-  entrar() { tHoje(); }
+  entrar() { tHoje(); }, ...ACOES_PENEIRA, ...ACOES_SINC
 };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a]?.(b); });
 document.addEventListener('input', (e) => { if (e.target.id === 'busca') { busca = e.target.value; tCards(); } });
-document.addEventListener('change', async (e) => { if (e.target.id !== 'arq' || !e.target.files[0]) return; try { const n = JSON.parse(await e.target.files[0].text()); if (!n || typeof n.cards !== 'object' || typeof n.partes !== 'object') throw 0; if (!confirm('Trocar o progresso deste aparelho pelo do backup?')) return; localStorage.setItem(CHAVE + '-antes', JSON.stringify(S)); S = Object.assign(NOVO(), n); salva(); vai('hoje'); aviso('Backup aberto.'); } catch (x) { aviso('Esse arquivo não é um backup do app.'); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !sess && aba === 'hoje' && app.dataset.d !== hoje()) { app.dataset.d = hoje(); tHoje(); } });
+document.addEventListener('change', async (e) => { if (e.target.id !== 'arq' || !e.target.files[0]) return; try { const n = JSON.parse(await e.target.files[0].text()); if (!n || typeof n.cards !== 'object' || typeof n.partes !== 'object') throw 0; if (!confirm('Trocar o progresso deste aparelho pelo do backup?')) return; localStorage.setItem(CHAVE + '-antes', JSON.stringify(S)); S = migra(Object.assign(NOVO(), n)); salva(); vai('hoje'); sincroniza(); aviso('Backup aberto.'); } catch (x) { aviso('Esse arquivo não é um backup do app.'); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !sess && aba === 'hoje' && $('nav') && app.dataset.d !== hoje()) { app.dataset.d = hoje(); tHoje(); } });
 
 /* ---------- abertura ---------- */
 function abertura() {
@@ -394,4 +404,6 @@ function abertura() {
   casca(`<main class="tela" style="background:#5c0a10;color:var(--cl);animation:none"><div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;background:radial-gradient(circle at 50% 62%,#C4161C,#6a0c12 85%)"><img src="abertura.jpg" alt="Urso comandante de quepe, com charuto e garrafa de vodka" style="display:block;width:100%;max-height:100%;object-fit:cover;object-position:50% 0;-webkit-mask-image:linear-gradient(transparent,#000 16%);mask-image:linear-gradient(transparent,#000 16%)"></div><div style="background:var(--p);padding:22px 22px calc(22px + env(safe-area-inset-bottom))"><h1 class="t" lang="ru" style="font-size:31px">${sumiu ? 'ГДЕ ТЫ БЫЛ?' : S.ultimo ? 'К БОЮ!' : 'ПРИВЕТ, ДАРИО!'}</h1><p style="margin:6px 0 16px;font-size:17px">${sumiu ? `Onde tu tava? Faz ${f} dias. Teu progresso tá salvo, bora voltar.` : S.ultimo ? 'À luta. O de hoje te espera.' : 'Oi, Dário! Tu começa do teu nível, sem alfabeto e sem "oi, tudo bem".'}</p><button class="bt" data-a="entrar" id="entrar">${sumiu ? 'Voltei, comandante' : S.ultimo ? 'Bora' : 'Começar'}</button></div></main>`, false);
 }
 S.aberto === hoje() ? tHoje() : (S.aberto = hoje(), salva(), abertura());
+sincroniza();
+navigator.storage?.persist?.().catch(() => {}); // pede pro celular nunca limpar o progresso
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
