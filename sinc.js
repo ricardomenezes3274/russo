@@ -35,9 +35,15 @@ function melhorCard(a, b) {
   return c ? (c < 0 ? a : b) : fixo(a) <= fixo(b) ? a : b;
 }
 function juntaPen(a, b) { if (a.t !== b.t) return a.t > b.t ? a : b; const i = primeiro(a.i, b.i); return i ? { ...b, ...a, i } : a; }
+// Dia corrido liga e desliga: vale a última escolha (cm = hora dela), nos dois aparelhos
+const poeCorrido = (v) => { const d = dia(); d.corrido = v; d.cm = Math.max(Date.now(), (d.cm || 0) + 1); salva(); };
+function juntaCorrido(r, a, b) {
+  const x = a.cm || 0, y = b.cm || 0; if (!x && !y) { if (a.corrido || b.corrido) r.corrido = 1; return; }
+  r.cm = Math.max(x, y); r.corrido = (x === y ? a.corrido && b.corrido : x > y ? a.corrido : b.corrido) ? 1 : 0;
+}
 function juntaDia(a, b) {
   const r = { ...b, ...a, f: une(a.f, b.f, () => 1), mn: une(a.mn, b.mn, Math.max), novas: Math.max(a.novas || 0, b.novas || 0) };
-  r.min = soma(r.mn); if (b.corrido) r.corrido = 1; if (b.ok) r.ok = 1; return r;
+  r.min = soma(r.mn); juntaCorrido(r, a, b); if (b.ok) r.ok = 1; return r;
 }
 function juntaDiario(a, b) {
   const m = new Map(); [...b, ...a].forEach((x) => { const k = x.m || x.d + '|' + x.t; if (!m.get(k)?.ok) m.set(k, x); });
@@ -69,7 +75,7 @@ function junta(a, b) {
   contaSeguidos(r); return r;
 }
 // O que é só deste aparelho não viaja
-const pacote = (s) => { const { aberto, mod, voz, ...r } = s; return { ...r, dias: Object.fromEntries(Object.entries(s.dias).filter(([, d]) => Object.keys(d.f).length || d.ok || d.corrido || d.novas).map(([k, { extra, ...d }]) => [k, d])) }; };
+const pacote = (s) => { const { aberto, mod, voz, ...r } = s; return { ...r, dias: Object.fromEntries(Object.entries(s.dias).filter(([, d]) => Object.keys(d.f).length || d.ok || d.corrido || d.cm || d.novas).map(([k, { extra, ...d }]) => [k, d])) }; };
 
 /* ---------- conversa com a nuvem ---------- */
 let sincIndo = false, sincDeNovo = false, sincMsg = '';
@@ -115,6 +121,7 @@ function secSinc() {
     : `<p>Junta o progresso dos teus dois celulares. Cria o código em um e escreve ele no outro.</p><button class="op" style="margin-top:12px" data-a="sincCria">Criar código</button><label for="cod" style="display:block;font-weight:700;margin:16px 0 6px">Já tenho um código</label><input id="cod" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"><button class="op" style="margin-top:10px" data-a="sincUsa">Usar este código</button>`}`;
 }
 const ACOES_SINC = {
+  normal() { poeCorrido(0); sincroniza(); vai('hoje'); aviso('Dia normal de volta.'); },
   sincJa: () => (navigator.onLine ? sincroniza() : aviso('Sem internet. Sincroniza sozinho quando voltar.')),
   sincCopia: () => copia(lerSinc().cod, 'Código copiado.'),
   sincCria() { const L = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', c = []; while (c.length < 16) { const b = crypto.getRandomValues(new Uint8Array(1))[0]; if (b < 248) c.push(L[b % 31]); } poeSinc({ cod: limpaCod(c.join('')), hora: 0 }); tAjustes(); sincroniza('criar'); },

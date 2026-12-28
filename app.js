@@ -114,7 +114,7 @@ function tHoje() {
 <div class="t" style="font-size:30px;margin-top:22px">${n} ${n === 1 ? 'dia' : 'dias'}</div><div style="font-size:15px;margin-top:2px">${n ? 'sem parar' : 'começa hoje'}</div></div></header>
 <div class="pad cresce"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-size:18px">Teu caminho</h2><span class="sub pq">${tudo ? 'dia feito' : min + ' min'}</span></div>
 <div>${p.map((x, i) => `<button class="passo ${d.f[x.k] ? 'feito' : x === ag ? 'agora' : ''}" data-a="passo" data-k="${x.k}"><span class="num">${d.f[x.k] ? IC.ok : i + 1}</span><span class="m"><b>${x.t}</b><small>${x.s}</small></span><small class="sub" style="font-size:14px">${x.m} min</small></button>`).join('')}</div>${penConvite()}
-<div style="margin-top:auto;padding-top:12px">${tudo ? (PARTES.some((x) => !S.partes[x.k]) ? '<button class="bt p" data-a="extra">Fazer mais uma aula</button>' : '<button class="bt p" data-a="resumo">Bloco 1 fechado: copiar resumo</button>') : `<button class="bt" data-a="passo" data-k="${ag.k}" id="comecar">${Object.keys(d.f).length ? 'Continuar' : 'Começar'}</button>${d.f.rev || d.corrido ? '' : '<button class="bt f" data-a="corrido">Dia corrido: só 10 min</button>'}`}</div></div></main>`);
+<div style="margin-top:auto;padding-top:12px">${tudo ? (PARTES.some((x) => !S.partes[x.k]) ? '<button class="bt p" data-a="extra">Fazer mais uma aula</button>' : '<button class="bt p" data-a="resumo">Bloco 1 fechado: copiar resumo</button>') : `<button class="bt" data-a="passo" data-k="${ag.k}" id="comecar">${Object.keys(d.f).length ? 'Continuar' : 'Começar'}</button>`}${d.corrido ? '<button class="bt f" data-a="normal">Voltar pro dia normal</button>' : tudo || (d.f.rev && !d.cm) ? '' : '<button class="bt f" data-a="corrido">Dia corrido: só 10 min</button>'}</div></div></main>`);
 }
 
 function tCards() {
@@ -368,7 +368,7 @@ let rec; async function grava() {
 /* ---------- toques ---------- */
 const A = {
   aba: (b) => vai(b.dataset.k), fala: (b) => fala(b.dataset.t, b.dataset.d), passo: (b) => comeca(b.dataset.k),
-  corrido() { dia().corrido = 1; salva(); comeca('rev'); }, extra() { if (dia().corrido) delete dia().corrido; else dia().extra = 1; delete dia().f.aula; salva(); comeca('aula'); },
+  corrido() { poeCorrido(1); if (!dia().f.rev) return comeca('rev'); concluiu('rev', 0); tHoje(); }, extra() { if (dia().corrido) poeCorrido(0); else dia().extra = 1; delete dia().f.aula; salva(); comeca('aula'); },
   sair() { if (rec && rec.state === 'recording') rec.stop(); if (temFala) speechSynthesis.cancel(); const v = sess && sess.volta; if (sess && sess.tipo === 'peneira') sincroniza(); sess = null; v ? vai(v) : vai(aba); },
   segue() { segue(); }, resp: responde,
   troca(b) { const e = sess.est; e.mexeu = 1; if (b.dataset.q) e.q = +b.dataset.q; if (b.dataset.o) e.o = +b.dataset.o; e.visto.add(e.q + '.' + e.o); TELA.troca(sess.p[sess.i]); fala2(e.txt); },
