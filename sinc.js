@@ -2,7 +2,7 @@
 /* ---------- sincronização: junta os aparelhos, nunca troca um pelo outro ----------
    O progresso inteiro mora em cada aparelho. A nuvem (Worker + KV, chave "russo") é só o ponto de encontro:
    baixa, junta com o que tem aqui e manda o resultado de volta. */
-const NUVEM = { url: '' }; // endereço da rota /russo do Worker
+const NUVEM = { url: 'https://russo.ricardomenezes3274.workers.dev/russo' }; // endereço da rota /russo do Worker
 const CH_SINC = 'russo-dario-sinc'; // { cod, hora }: fica fora do progresso e do backup
 const APARELHO = (() => { const k = 'russo-dario-aparelho'; let v = null; try { v = localStorage.getItem(k); if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(36)).join(''); localStorage.setItem(k, v); } } catch (e) { v = 'x'; } return v; })();
 const lerSinc = () => { try { return JSON.parse(localStorage.getItem(CH_SINC)) || {}; } catch (e) { return {}; } };
@@ -85,7 +85,7 @@ async function sincroniza(novo) {
   try {
     const r = await pede('GET', cod);
     if (r.status === 403) { if (novo) poeSinc({ cod: '' }); throw { m: novo === 'criar' ? 'Já existe um código. Usa o que tá no outro aparelho.' : 'Esse código não confere. Copia de novo do outro aparelho.', novo }; }
-    if (r.status === 404 && novo === 'usar') { poeSinc({ cod: '' }); throw { m: 'Não achei esse código. Cria primeiro no outro aparelho.', novo }; }
+    if (r.status === 404 && novo === 'usar') { poeSinc({ cod: '' }); throw { m: 'Não achei esse código. Cria no outro aparelho, espera 1 minuto e tenta de novo.', novo }; }
     if (!r.ok && r.status !== 404) throw 0;
     const veio = r.status === 404 ? null : JSON.parse(await r.text());
     if (lerSinc().cod !== cod) return;
