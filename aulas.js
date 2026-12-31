@@ -224,7 +224,7 @@ const JASEI = [
 const MAPA = [
   ['O que é?', 'рестора́н', 'маши́на', null], ['Onde?', 'в рестора́н[е]', 'в маши́н[е]', 'b1a2'],
   ['Pra onde?', 'в рестора́н', 'в маши́н[у]', 'b1a3'], ['Vejo o quê?', 'рестора́н', 'маши́н[у]', 'b1a4'],
-  ['Não tem, muito', 'рестора́н[а]', 'маши́н[ы]', 'b1a5'], ['Pra quem?', '', '', 'Bloco 3'], ['Com quem?', '', '', 'Bloco 3']];
+  ['Não tem, muito', 'рестора́н[а]', 'маши́н[ы]', 'b1a5'], ['Pra quem?', 'рестора́н[у]', 'маши́н[е]', 'b3a1'], ['Com quem?', 'рестора́н[ом]', 'маши́н[ой]', 'b3a3']];
 
 const FILMES = [
   { id: 'v1', ru: 'Ви́нни-Пух', pt: 'Parte 1 · uns 10 min', url: 'https://www.youtube.com/watch?v=5GE1DmY-qdI',

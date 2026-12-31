@@ -29,7 +29,7 @@ function penLista() {
 const penFeita = (x) => !!(S.pen[x.id]?.r || S.cards[x.id + ':f']);
 const penFila = (r) => Object.entries(S.pen).filter(([id, x]) => x.r === r && !x.i && item(id)).sort((a, b) => a[1].t - b[1].t || (a[0] < b[0] ? -1 : 1));
 const penEntrou = (r, d) => Object.values(S.pen).filter((x) => x.r === r && x.i === d).length;
-const frasesDoDia = (d) => PARTES.filter((x) => S.partes[x.k] === d).reduce((n, x) => n + x.a[x.p].frases.length, 0);
+const frasesDoDia = (d) => PARTES.filter((x) => S.partes[x.k] === d && !S.nova[x.k]).reduce((n, x) => n + x.a[x.p].frases.length, 0);
 
 // Escolhe, entre 10 e 30 dias, o dia com menos cards marcados
 function diaFolgado(usado) {
@@ -49,10 +49,10 @@ function penCards(id) {
 }
 // Tira das filas o que cabe hoje. Pode rodar quantas vezes quiser no mesmo dia.
 function abastece() {
-  const h = hoje(); let mudou = 0;
+  const h = hoje(); let mudou = abasteceAulas();
   Object.entries(S.pen).forEach(([id, x]) => { if (x.r && (x.r === 's' || x.i) && item(id) && !(S.cards[id + ':f'] && S.cards[id + ':o'])) { penCards(id); mudou = 1; } });
-  const P = proxParte(), guarda = P && S.partes[P.k] !== h ? P.a[P.p].frases.length : 0; // deixa lugar pra aula de hoje
-  [['m', LIM_M - penEntrou('m', h)], ['n', LIM_N - penEntrou('n', h) - frasesDoDia(h) - guarda]].forEach(([r, vagas]) => {
+  const P = proxParte(), guarda = P && S.partes[P.k] !== h ? (P.a[P.p].nova ? 6 : P.a[P.p].frases.length) : 0; // deixa lugar pra aula de hoje
+  [['m', LIM_M - penEntrou('m', h)], ['n', Math.min(LIM_N, LIM_NOVOS - entrouEm(h)) - penEntrou('n', h) - frasesDoDia(h) - guarda]].forEach(([r, vagas]) => {
     if (vagas > 0) penFila(r).slice(0, vagas).forEach(([id, x]) => { x.i = h; penCards(id); mudou = 1; });
   });
   if (mudou) salva();
