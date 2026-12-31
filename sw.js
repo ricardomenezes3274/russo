@@ -1,5 +1,5 @@
 // Mude o número a cada atualização. O progresso não fica aqui: atualizar nunca apaga nada.
-const V = 'russo-v4';
+const V = 'russo-v5';
 const ARQ = ['./', 'index.html', 'estilo.css', 'aulas.js', 'palavras.js', 'peneira.js', 'novas.js', 'papos.js', 'nova.js', 'papo.js', 'sinc.js', 'app.js', 'trilha.js', 'manifest.webmanifest', 'abertura.jpg', 'abertura.mp4', 'icone-180.png', 'icone-192.png', 'icone-512.png',
   ...['russo-one-latin', 'russo-one-latin-ext', 'russo-one-cyrillic'].map((n) => `f/${n}-400-normal.woff2`), ...['latin', 'latin-ext', 'cyrillic'].map((n) => `f/rubik-${n}-wght-normal.woff2`)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(ARQ.map((a) => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
