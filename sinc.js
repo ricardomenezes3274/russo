@@ -64,7 +64,7 @@ function junta(a, b) {
   b = migra(Object.assign(NOVO(), b));
   const r = { ...b, ...a }; // campo que esta versão não conhece passa adiante
   r.criado = primeiro(a.criado, b.criado); r.cards = une(a.cards, b.cards, melhorCard); r.pen = une(a.pen, b.pen, juntaPen);
-  r.partes = une(a.partes, b.partes, primeiro); r.filmes = une(a.filmes, b.filmes, primeiro); r.dias = une(a.dias, b.dias, juntaDia);
+  r.partes = une(a.partes, b.partes, primeiro); r.filmes = une(a.filmes, b.filmes, primeiro); ['nova', 'papo', 'ent'].forEach((k) => (r[k] = une(a[k], b[k], primeiro))); r.dias = une(a.dias, b.dias, juntaDia);
   r.meus = [...a.meus, ...b.meus.filter((x) => !a.meus.some((y) => y.id === x.id))].sort((x, y) => (x.id < y.id ? -1 : 1));
   r.diario = juntaDiario(a.diario, b.diario);
   r.sonsPor = une(a.sonsPor, b.sonsPor, (x, y) => (x.total >= y.total ? x : y));

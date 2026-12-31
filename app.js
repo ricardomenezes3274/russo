@@ -20,7 +20,7 @@ const IC = {
 
 /* ---------- memória: fica no aparelho, atualização não apaga ---------- */
 const CHAVE = 'russo-dario';
-const NOVO = () => ({ v: 1, criado: hoje(), cards: {}, meus: [], partes: {}, dias: {}, seq: 0, ultimo: '', sons: { certo: 0, total: 0 }, diario: [], filmes: {}, voz: 0, mod: 0, pen: {}, conv: '' });
+const NOVO = () => ({ v: 1, criado: hoje(), cards: {}, meus: [], partes: {}, dias: {}, seq: 0, ultimo: '', sons: { certo: 0, total: 0 }, diario: [], filmes: {}, voz: 0, mod: 0, pen: {}, conv: '', nova: {}, papo: {}, ent: {} });
 let S = (() => { try { return Object.assign(NOVO(), JSON.parse(localStorage.getItem(CHAVE)) || {}); } catch (e) { return NOVO(); } })();
 S = migra(S);
 const salva = () => { S.mod = Date.now(); try { localStorage.setItem(CHAVE, JSON.stringify(S)); } catch (e) { aviso('Não consegui salvar. Faz um backup em Ajustes.'); } };
@@ -65,22 +65,24 @@ JASEI.forEach((x) => (ITENS[x.id] = { ...x, de: 'O que tu já sabia' }));
 AULAS.forEach((a) => ['p1', 'p2'].forEach((p) => a[p] && a[p].frases.forEach((x) => (ITENS[x.id] = { ...x, de: a.titulo, aula: a.id, parte: p }))));
 FILMES.forEach((v) => v.pal.forEach((x) => (ITENS[x.id] = { ...x, de: 'Desenhos' })));
 PEN.forEach((x) => (ITENS[x.id] = x));
+montaItens();
 const item = (id) => ITENS[id] || S.meus.find((m) => m.id === id);
-// cada item vira 2 cards: ":o" ouvir e entender, ":f" ver em português e falar
-function entra(id, ini) { [':f', ':o'].forEach((k, i) => { if (!S.cards[id + k]) S.cards[id + k] = ini ? { s: 9, d: 5, u: Date.now() - 9 * DIA, v: ini + i * DIA * 2, n: 1, e: 0 } : { s: 0, d: 0, u: 0, v: amanha() + (k === ':o' ? 0 : 1), n: 0, e: 0 }; }); }
+// cada item vira 2 cards: ":o" ouvir e entender, ":f" ver em português e falar. As frases do papo só têm o ":f"
+function entra(id, ini) { const so = item(id)?.so; (so ? [':f'] : [':f', ':o']).forEach((k, i) => { if (!S.cards[id + k]) S.cards[id + k] = ini ? { s: 9, d: 5, u: Date.now() - 9 * DIA, v: ini + i * DIA * 2, n: 1, e: 0 } : { s: 0, d: 0, u: 0, v: amanha() + (k === ':o' || so ? 0 : 1), n: 0, e: 0 }; }); }
 const amanha = () => { const d = new Date(); d.setHours(4, 0, 0, 0); return +d + DIA; };
 if (!Object.keys(S.cards).length) { JASEI.forEach((x, i) => entra(x.id, Date.now() - 1000 + Math.floor(i / 4) * DIA)); salva(); }
 const vencidos = () => Object.entries(S.cards).filter(([id, c]) => c.v <= Date.now() && item(id.split(':')[0])).sort((a, b) => a[1].v - b[1].v).map(([id]) => id);
 
 /* ---------- plano do dia ---------- */
-const PARTES = AULAS.flatMap((a) => ['p1', 'p2'].filter((p) => a[p]).map((p) => ({ k: a.id + '.' + p, a, p, n: a.revisao ? 'revisão' : p === 'p1' ? 'parte 1' : 'parte 2' })));
+const PARTES = AULAS.flatMap((a) => ['p1', 'p2', 'p3'].filter((p) => a[p]).map((p) => ({ k: a.id + '.' + p, a, p, n: a.revisao ? 'revisão' : 'parte ' + p[1] })));
+const blocoFechado = () => [3, 2, 1].find((n) => PARTES.filter((x) => x.k[1] === String(n)).every((x) => S.partes[x.k])) || 0;
 const feitaAula = (id) => PARTES.filter((x) => x.a.id === id).some((x) => S.partes[x.k]);
 const proxParte = () => { const h = hoje(), f = PARTES.find((x) => S.partes[x.k] === h); return !dia().extra && f ? f : PARTES.find((x) => !S.partes[x.k]); };
 const filmeAtual = () => FILMES.find((v) => !S.filmes[v.id]) || FILMES[0];
 function plano() {
   const w = new Date().getDay(), d = dia(), P = proxParte(), nv = vencidos().length, r = [];
   r.push({ k: 'rev', t: 'Revisar', s: d.f.rev ? 'Cards em dia' : nv ? `${Math.min(nv, 20)} cards pra lembrar` : 'Nada vencido hoje', m: 5 });
-  if (P) r.push({ k: 'aula', t: 'Aula', s: `${P.a.titulo}, ${P.n}`, m: 15 });
+  if (P) r.push({ k: 'aula', t: 'Aula', s: `${P.a.titulo}, ${P.n}${!d.f.aula && meioDe(P.k) ? ', continua de onde parou' : ''}`, m: P.a[P.p].nova ? MIN_NOVA : 15 });
   r.push({ k: 'sons', t: 'Sons', s: 'Achar a sílaba forte', m: 4 });
   if (w === 6) r.push({ k: 'ver', t: 'Assistir', s: 'Desenho soviético', m: 15 });
   else if (w === 0) r.push({ k: 'dir', t: 'Conta teu dia', s: 'Escreve e corrige com o Claude', m: 10 });
@@ -101,8 +103,9 @@ const seqViva = () => (S.ultimo && difDias(S.ultimo, hoje()) <= 1 ? S.seq : 0);
 let aba = 'hoje', sess = null, busca = '';
 const app = $('#app');
 const casca = (m, comNav = true) => { app.innerHTML = m + (comNav ? nav() : ''); };
-const nav = () => `<nav aria-label="Abas">${[['hoje', 'Hoje'], ['cards', 'Cards'], ['sons', 'Sons'], ['mapa', 'Mapa'], ['ver', 'Assistir']].map(([k, n]) => `<button data-a="aba" data-k="${k}" class="${aba === k ? 'on' : ''}" ${aba === k ? 'aria-current="page"' : ''}>${n}</button>`).join('')}</nav>`;
-const vai = (k) => { sess = null; aba = k; ({ hoje: tHoje, cards: tCards, sons: tSons, mapa: tMapa, ver: tVer, ajustes: tAjustes, diario: tDiario })[k](); };
+const nav = () => `<nav aria-label="Abas">${[['hoje', 'Hoje'], ['cards', 'Cards'], ['sons', 'Sons'], ['mapa', 'Mapa'], ['ver', 'Assistir']].map(([k, n]) => `<button data-a="aba" data-k="${k}" class="${naAba(k) ? 'on' : ''}" ${naAba(k) ? 'aria-current="page"' : ''}>${n}</button>`).join('')}</nav>`;
+const naAba = (k) => (aba === 'trilha' ? 'hoje' : aba) === k;
+const vai = (k) => { sess = null; aba = k; ({ hoje: tHoje, cards: tCards, sons: tSons, mapa: tMapa, ver: tVer, ajustes: tAjustes, diario: tDiario, trilha: tTrilha })[k](); };
 
 function tHoje() {
   abastece();
@@ -112,9 +115,9 @@ function tHoje() {
 <div style="position:relative"><button data-a="aba" data-k="ajustes" aria-label="Ajustes" class="x" style="position:absolute;right:-12px;top:-12px;background:var(--p)">${IC.eng}</button>
 <div style="font-weight:500">${SEM[new Date().getDay()]}</div><h1 class="t" lang="ru" style="font-size:41px;margin-top:4px">СЕГОДНЯ</h1><div>hoje</div>
 <div class="t" style="font-size:30px;margin-top:22px">${n} ${n === 1 ? 'dia' : 'dias'}</div><div style="font-size:15px;margin-top:2px">${n ? 'sem parar' : 'começa hoje'}</div></div></header>
-<div class="pad cresce"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-size:18px">Teu caminho</h2><span class="sub pq">${tudo ? 'dia feito' : min + ' min'}</span></div>
+<div class="pad cresce">${trilhaBotao()}<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-size:18px">Teu caminho</h2><span class="sub pq">${tudo ? 'dia feito' : min + ' min'}</span></div>
 <div>${p.map((x, i) => `<button class="passo ${d.f[x.k] ? 'feito' : x === ag ? 'agora' : ''}" data-a="passo" data-k="${x.k}"><span class="num">${d.f[x.k] ? IC.ok : i + 1}</span><span class="m"><b>${x.t}</b><small>${x.s}</small></span><small class="sub" style="font-size:14px">${x.m} min</small></button>`).join('')}</div>${penConvite()}
-<div style="margin-top:auto;padding-top:12px">${tudo ? (PARTES.some((x) => !S.partes[x.k]) ? '<button class="bt p" data-a="extra">Fazer mais uma aula</button>' : '<button class="bt p" data-a="resumo">Bloco 1 fechado: copiar resumo</button>') : `<button class="bt" data-a="passo" data-k="${ag.k}" id="comecar">${Object.keys(d.f).length ? 'Continuar' : 'Começar'}</button>`}${d.corrido ? '<button class="bt f" data-a="normal">Voltar pro dia normal</button>' : tudo || (d.f.rev && !d.cm) ? '' : '<button class="bt f" data-a="corrido">Dia corrido: só 10 min</button>'}</div></div></main>`);
+<div style="margin-top:auto;padding-top:12px">${tudo ? (PARTES.some((x) => !S.partes[x.k]) ? '<button class="bt p" data-a="extra">Fazer mais uma aula</button>' : `<button class="bt p" data-a="resumo">Bloco ${blocoFechado()} fechado: copiar resumo</button>`) : `<button class="bt" data-a="passo" data-k="${ag.k}" id="comecar">${Object.keys(d.f).length ? 'Continuar' : 'Começar'}</button>`}${S.partes[`b${blocoFechado()}r.p1`] === hoje() && PARTES.some((x) => !S.partes[x.k]) ? `<button class="bt f" data-a="resumo">Bloco ${blocoFechado()} fechado: copiar resumo</button>` : ''}${d.corrido ? '<button class="bt f" data-a="normal">Voltar pro dia normal</button>' : tudo || (d.f.rev && !d.cm) ? '' : '<button class="bt f" data-a="corrido">Dia corrido: só 10 min</button>'}</div></div></main>`);
 }
 
 function tCards() {
@@ -180,8 +183,8 @@ ${secSinc()}<h2 style="font-size:18px;margin:26px 0 6px">Backup</h2><p>Teu progr
 /* ---------- sessões ---------- */
 const topoS = () => `<div class="topo"><button class="x" data-a="sair" aria-label="Sair">${IC.x}</button><div class="barra" role="progressbar" aria-valuenow="${Math.round(100 * sess.i / sess.p.length)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${100 * sess.i / sess.p.length}%"></i></div></div>`;
 function abre(tipo, passos, extra = {}) { if (!passos.length) return; sess = { tipo, p: passos, i: 0, ok: 0, tot: 0, ...extra }; passo(); }
-function segue() { sess.i++; sess.i >= sess.p.length ? termina() : passo(); }
-function passo() { const p = sess.p[sess.i]; if (p.t === 'card' && !(S.cards[p.id] && item(p.id.split(':')[0]))) return segue(); sess.est = {}; TELA[p.t](p); }
+function segue() { if (sess.tipo === 'nova') { toca.id = null; if (temFala) speechSynthesis.cancel(); } sess.i++; sess.i >= sess.p.length ? termina() : passo(); }
+function passo() { const p = sess.p[sess.i]; if (p.t === 'card' && !(S.cards[p.id] && item(p.id.split(':')[0]))) return segue(); sess.est = {}; if (sess.tipo === 'nova') guardaMeio(); TELA[p.t](p); }
 const tela = (m, fundo) => casca(`<main class="tela" ${fundo ? `style="${fundo}"` : ''}>${topoS()}${m}</main>`, false);
 const auto = (t) => { if (vozRu) { clearTimeout(auto.t); auto.t = setTimeout(() => fala(t), 280); } };
 
@@ -292,7 +295,8 @@ ${ok ? cta('Continuar', 'segue', 'o') : '<div style="height:76px"></div>'}</div>
     tela(`<div class="pad cresce"><h1 class="t" style="font-size:28px">Agora caça</h1><p style="margin-top:6px">Abre o desenho. Quando ouvir uma dessas, volta e toca nela. Primeira vez sem tarefa, segunda vez caçando.</p><a class="bt p" style="margin-top:16px" href="${F.url}" target="_blank" rel="noopener">Abrir no YouTube</a>
 <div class="g2" style="margin-top:18px">${F.pal.map((x, i) => `<button class="op" style="flex-direction:column;align-items:flex-start;min-height:84px;text-align:left;${e.f[i] ? 'background:var(--o)' : ''}" aria-pressed="${!!e.f[i]}" data-a="achei" data-n="${i}"><b style="font-size:21px">${ru(x.ru)}</b><span style="font-size:15px">${x.pt}</span></button>`).join('')}</div><p aria-live="polite" style="font-weight:700;margin-top:14px">${n} de 4 encontradas</p>${cta('Já assisti')}</div>`); $('.tela').style.animation = e.mexeu ? 'none' : '';
   },
-  pergunta({ q }) { tela(`<div class="pad cresce"><h1 style="font-size:26px;margin:8px 0 22px;line-height:1.2">${q[0]}</h1><div class="pilha" id="ops">${mist(q[1]).map((o) => `<button class="op" data-a="resp" data-v="${o === q[1][0] ? 1 : 0}">${o}</button>`).join('')}</div><div id="r"></div></div>`); sess.est.p = q; }
+  pergunta({ q }) { tela(`<div class="pad cresce"><h1 style="font-size:26px;margin:8px 0 22px;line-height:1.2">${q[0]}</h1><div class="pilha" id="ops">${mist(q[1]).map((o) => `<button class="op" data-a="resp" data-v="${o === q[1][0] ? 1 : 0}">${o}</button>`).join('')}</div><div id="r"></div></div>`); sess.est.p = q; },
+  ...TELA_NOVA
 };
 
 function responde(b) {
@@ -311,7 +315,9 @@ const resultado = (ok, m) => { $('#r').innerHTML = `<div class="resp" aria-live=
 
 function termina() {
   const { tipo, P, F, livre } = sess; let t, m, lista = [], todos;
-  if (tipo === 'aula') {
+  if (tipo === 'nova') return terminaNova();
+  if (sess.refaz) { t = 'Aula refeita'; m = 'Teu progresso continua igual.'; aba = sess.volta || aba; }
+  else if (tipo === 'aula') {
     const nova = !S.partes[P.k]; S.partes[P.k] = S.partes[P.k] || hoje(); P.a[P.p].frases.forEach((x) => entra(x.id)); if (nova) dia().novas += P.a[P.p].frases.length;
     if (dia().extra) delete dia().f.aula; dia().extra = 0; todos = concluiu('aula', 15); t = 'Aula feita'; lista = P.a[P.p].frases.slice(0, 3).map((x) => [x.ru, x.pt]); if (!lista.length) lista = P.a[P.p].historia;
     m = P.a.revisao ? 'Bloco 1 fechado. Compara com o que tu escreveu no teste.' : `${P.a[P.p].frases.length} frases entraram nos teus cards.`;
@@ -328,7 +334,7 @@ ${lista.length ? `<h2 style="font-size:17px;margin:26px 0 2px">Tu já sabe dizer
 <div style="margin-top:auto;padding-top:20px">${prox ? `<button class="bt" data-a="passo" data-k="${prox.k}" id="seguir">Agora: ${prox.t}</button>` : ''}<button class="bt f" data-a="aba" data-k="hoje">Voltar pra Hoje</button></div></div></main>`, false);
 }
 function tFim() {
-  const n = seqViva(), P = PARTES.filter((x) => S.partes[x.k] === hoje()).pop(), L = P ? (P.a[P.p].frases.length ? P.a[P.p].frases.slice(0, 3).map((x) => [x.ru, x.pt]) : P.a[P.p].historia.slice(0, 3)) : [];
+  const n = seqViva(), P = PARTES.filter((x) => S.partes[x.k] === hoje()).pop(), L = P ? (S.nova[P.k] ? amostra(P.k) : P.a[P.p].frases.length ? P.a[P.p].frases.slice(0, 3).map((x) => [x.ru, x.pt]) : P.a[P.p].historia.slice(0, 3)) : [];
   casca(`<main class="tela" style="background:var(--p);color:var(--cl)"><div style="position:relative;height:350px;flex:none;overflow:hidden;background:var(--v)"><svg aria-hidden="true" viewBox="0 0 390 350" preserveAspectRatio="xMidYMax slice" style="position:absolute;inset:0;width:100%;height:100%"><g fill="#A81117"><path d="M195 210L-60-40H40zM195 210L110-60H190zM195 210L270-60H350zM195 210L450 0V90zM195 210L450 210V300zM195 210L-60 100V190zM195 210L-60 290V380z"/></g><path d="M0 350V330L390 280V350z" fill="#1A1412"/><path d="M195 84l33 100h105l-85 62 32 100-85-62-85 62 32-100-85-62h105z" fill="#E9B23C"/><path d="M195 84l33 100h105l-138 40z" fill="#F6CC6B"/></svg>
 <div style="position:relative;text-align:center;padding-top:calc(26px + env(safe-area-inset-top))"><h1 class="t" lang="ru" style="font-size:38px">ГОТОВО!</h1></div><div class="t" style="position:absolute;left:0;right:0;top:200px;text-align:center;color:var(--p);font-size:46px;line-height:1">${n}</div></div>
 <div class="pad cresce"><h2 style="font-size:21px">Dia feito. ${n === 1 ? 'Primeiro da sequência.' : n + ' dias sem parar.'}</h2>${L.map((l) => `<div style="margin-top:14px"><b style="font-size:20px">${ru(l[0])}</b><div style="font-size:15px;color:var(--c2)">${l[1]}</div></div>`).join('')}<div style="margin-top:auto;padding-top:22px"><button class="bt" data-a="aba" data-k="hoje" id="seguir">Até amanhã</button><button class="bt f" style="color:var(--cl)" data-a="conversa">Copiar conversa pro Claude</button></div></div></main>`, false);
@@ -337,9 +343,9 @@ function tFim() {
 /* ---------- começar cada passo ---------- */
 function comeca(k) {
   if (k === 'rev') { let v = vencidos().slice(0, dia().corrido ? 10 : 20), livre = 0; if (!v.length) { if (aba === 'cards') { v = mist(Object.keys(S.cards).filter((x) => item(x.split(':')[0]))).slice(0, 10); livre = dia().f.rev ? 1 : 0; } else { concluiu('rev', 0); aviso('Nenhum card vencido. Pode seguir.'); return tHoje(); } } abre('rev', v.map((id) => ({ t: 'card', id })), { livre, vistos: 0 }); }
-  if (k === 'aula') { const P = proxParte(); if (P) abre('aula', geraAula(P), { P }); }
+  if (k === 'aula') { const P = proxParte(); if (P) P.a[P.p].nova ? abreNova(P.k) : abre('aula', geraAula(P), { P }); }
   if (k === 'sons') { const L = AULAS.filter((a) => feitaAula(a.id)); if (!L.length) { aviso('Faz a aula primeiro. O treino usa as palavras dela.'); return; } const u = L[L.length - 1].sons, a = L.slice(0, -1).flatMap((x) => x.sons); abre('sons', mist([...mist(u).slice(0, 5), ...mist(a).slice(0, 3)]).map((s) => ({ t: 'silaba', s }))); }
-  if (k === 'eco') { const L = PARTES.filter((x) => S.partes[x.k]); const u = L.length ? L[L.length - 1].a[L[L.length - 1].p].frases : []; const fr = u.length ? u : JASEI; abre('eco', fr.filter((x) => x.ru.includes(' ')).slice(0, 3).map((x) => ({ t: 'eco', x }))); }
+  if (k === 'eco') { const L = PARTES.filter((x) => S.partes[x.k]); const z = L[L.length - 1], u = !z ? [] : S.nova[z.k] ? mist(amostra(z.k, 99)).map(([a, b]) => ({ ru: a, pt: b, fala: '' })) : z.a[z.p].frases; const fr = u.length ? u : JASEI; abre('eco', fr.filter((x) => x.ru.includes(' ')).slice(0, 3).map((x) => ({ t: 'eco', x }))); }
   if (k === 'ver') filme(filmeAtual().id);
   if (k === 'dir') vai('diario');
 }
@@ -350,7 +356,7 @@ async function copia(t, ok) { try { await navigator.clipboard.writeText(t); avis
 const aprendi = () => [...new Set(Object.keys(S.cards).map((x) => x.split(':')[0]))].map(item).filter(Boolean).map((x) => limpo(x.ru));
 const conversa = () => `Tu é meu parceiro de conversa em russo. Sou o Dário, brasileiro, nível A1 entrando no A2.\nRegras: uma frase curta por vez, devagar, e espera minha resposta. Usa quase só o que eu já sei (lista abaixo), com no máximo 2 palavras novas. Se eu errar, repete minha frase do jeito certo e segue. Se eu travar, dá uma dica em português. Quando eu disser "acabou", mostra meus 3 principais erros.\nTema: o que eu fiz ontem.\nO que eu já sei: ${aprendi().join('; ')}.`;
 const corrige = (t) => `Corrige meu texto em russo. Sou brasileiro, nível A1 entrando no A2.\nMeu texto: "${t}"\n1. Mostra a versão certa, natural e simples.\n2. Explica cada erro em uma linha, em português simples, sem termo técnico.\n3. No fim, escreve de 3 a 5 linhas pra eu colar no meu app, exatamente neste formato, sem mais nada na linha:\nfrase em russo | tradução em português`;
-function resumo() { const d = Object.entries(S.cards).filter(([, c]) => c.e > 0).sort((a, b) => b[1].e - a[1].e).slice(0, 15).map(([id, c]) => { const x = item(id.split(':')[0]); return x ? `${limpo(x.ru)} (${x.pt}): errei ${c.e}x ${id.endsWith(':f') ? 'falando' : 'ouvindo'}` : ''; }).filter(Boolean); return `Terminei o bloco 1 do meu app de russo.\nSequência: ${seqViva()} dias. Sílaba forte: ${S.sons.certo} de ${S.sons.total}.\nO que mais errei:\n${d.join('\n') || 'nada errado'}\nMeus últimos textos: ${S.diario.filter((x) => x.ok).slice(-3).map((x) => x.t).join(' / ') || 'nenhum'}\nEscreve o bloco 2 em cima disso.`; }
+function resumo() { const d = Object.entries(S.cards).filter(([, c]) => c.e > 0).sort((a, b) => b[1].e - a[1].e).slice(0, 15).map(([id, c]) => { const x = item(id.split(':')[0]); return x ? `${limpo(x.ru)} (${x.pt}): errei ${c.e}x ${id.endsWith(':f') ? 'falando' : 'ouvindo'}` : ''; }).filter(Boolean); const n = blocoFechado() || 1; return `Terminei o bloco ${n} do meu app de russo.\nSequência: ${seqViva()} dias. Sílaba forte: ${S.sons.certo} de ${S.sons.total}.\nO que mais errei:\n${d.join('\n') || 'nada errado'}\nMeus últimos textos: ${S.diario.filter((x) => x.ok).slice(-3).map((x) => x.t).join(' / ') || 'nenhum'}\n${n < 3 ? 'Me diz em que focar no próximo bloco.' : 'Escreve o bloco 4 em cima disso.'}`; }
 function linhas(t) { let n = 0; t.split('\n').forEach((l) => { const m = l.replace(/^[-*\d.\s]+(?=[А-Яа-яЁё])/, '').split('|'); if (m.length < 2 || !/[а-яё]/i.test(m[0])) return; const r = m[0].trim().replace(/[\[\]]/g, ''), p = m[1].trim(); if (!r || !p) return; const ja = [...Object.values(ITENS), ...S.meus].find((x) => limpo(x.ru).toLowerCase() === limpo(r).toLowerCase()); if (ja && S.cards[ja.id + ':f']) return; const id = 'm' + Date.now().toString(36) + APARELHO + n; S.meus.push({ id, ru: r, pt: p, fala: '', de: 'Meus cards' }); entra(id); n++; }); salva(); return n; }
 
 // Texto novo entra no lugar do rascunho que tava na tela. "sub" lembra qual foi, pra ele não voltar do outro aparelho.
@@ -362,14 +368,14 @@ function contaSom(ok) { const z = (S.sonsPor[APARELHO] = S.sonsPor[APARELHO] || 
 let rec; async function grava() {
   const e = sess.est; e.mexeu = 1; if (e.g) { rec.stop(); return; }
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return aviso('Este navegador não grava. Repete em voz alta e segue.');
-  try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }), b = []; rec = new MediaRecorder(st); rec.ondataavailable = (v) => b.push(v.data); rec.onstop = () => { st.getTracks().forEach((t) => t.stop()); e.g = 0; if (e.url) URL.revokeObjectURL(e.url); e.url = URL.createObjectURL(new Blob(b, { type: rec.mimeType })); if (sess && sess.est === e) TELA.eco(sess.p[sess.i]); }; rec.start(); e.g = 1; TELA.eco(sess.p[sess.i]); } catch (x) { aviso('Sem acesso ao microfone. Libera nas permissões ou só repete em voz alta.'); }
+  try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }), b = []; rec = new MediaRecorder(st); rec.ondataavailable = (v) => b.push(v.data); const redes = () => { if (sess && sess.est === e) sess.tipo === 'nova' ? refazTela() : TELA.eco(sess.p[sess.i]); }; rec.onstop = () => { st.getTracks().forEach((t) => t.stop()); e.g = 0; if (e.url) URL.revokeObjectURL(e.url); const som = new Blob(b, { type: rec.mimeType }); e.url = URL.createObjectURL(som); if (e.guarda) guardaAudio(e.guarda, som); redes(); }; rec.start(); e.g = 1; redes(); } catch (x) { aviso('Sem acesso ao microfone. Libera nas permissões ou só repete em voz alta.'); }
 }
 
 /* ---------- toques ---------- */
 const A = {
   aba: (b) => vai(b.dataset.k), fala: (b) => fala(b.dataset.t, b.dataset.d), passo: (b) => comeca(b.dataset.k),
   corrido() { poeCorrido(1); if (!dia().f.rev) return comeca('rev'); concluiu('rev', 0); tHoje(); }, extra() { if (dia().corrido) poeCorrido(0); else dia().extra = 1; delete dia().f.aula; salva(); comeca('aula'); },
-  sair() { if (rec && rec.state === 'recording') rec.stop(); if (temFala) speechSynthesis.cancel(); const v = sess && sess.volta; if (sess && sess.tipo === 'peneira') sincroniza(); sess = null; v ? vai(v) : vai(aba); },
+  sair() { if (rec && rec.state === 'recording') rec.stop(); toca.id = null; if (temFala) speechSynthesis.cancel(); const v = sess && sess.volta; if (sess && sess.tipo === 'peneira') sincroniza(); sess = null; v ? vai(v) : vai(aba); },
   segue() { segue(); }, resp: responde,
   troca(b) { const e = sess.est; e.mexeu = 1; if (b.dataset.q) e.q = +b.dataset.q; if (b.dataset.o) e.o = +b.dataset.o; e.visto.add(e.q + '.' + e.o); TELA.troca(sess.p[sess.i]); fala2(e.txt); },
   faltam: () => aviso('Troca quem ou o quê e fala a frase em voz alta.'),
@@ -381,9 +387,9 @@ const A = {
   grava, async compara() { const e = sess.est; await fala(sess.p[sess.i].x.ru); const a = new Audio(e.url); a.play().catch(() => aviso('Não consegui tocar a gravação.')); },
   revela(b) { b.innerHTML = `<b style="font-size:18px">${ru(b.dataset.t)}</b>`; fala2(b.dataset.t); },
   achei(b) { const e = sess.est; e.mexeu = 1; e.f[b.dataset.n] = !e.f[b.dataset.n]; TELA.caca(sess.p[sess.i]); }, filme: (b) => filme(b.dataset.k),
-  rever(b) { const a = AULAS.find((x) => x.id === b.dataset.k); aba = 'mapa'; sess = { tipo: 'livre', i: 0, p: [], volta: 'mapa' }; casca(`<main class="tela"><div class="topo"><button class="x" data-a="sair" aria-label="Voltar">${IC.x}</button><b>${a.titulo}</b></div><div class="pad"><h1 class="t" style="font-size:27px">${a.p1.sacada.t}</h1><p style="margin-top:8px">${a.p1.sacada.x}</p>${[...a.p1.frases, ...(S.partes[a.id + '.p2'] ? a.p2.frases : [])].map((x) => `<div style="padding:16px 0;border-bottom:2px solid var(--c2);display:flex;gap:12px;align-items:center"><div style="flex:1"><b style="font-size:20px">${ru(x.ru)}</b><div>${esc(x.pt)}</div><div class="sub pq" style="margin-top:4px">${x.nota}</div></div>${btSom(x.ru)}</div>`).join('')}</div></main>`); },
+  rever(b) { const a = AULAS.find((x) => x.id === b.dataset.k); aba = 'mapa'; sess = { tipo: 'livre', i: 0, p: [], volta: 'mapa' }; casca(`<main class="tela"><div class="topo"><button class="x" data-a="sair" aria-label="Voltar">${IC.x}</button><b>${a.titulo}</b></div><div class="pad">${a.p1.sacada ? `<h1 class="t" style="font-size:27px">${a.p1.sacada.t}</h1><p style="margin-top:8px">${a.p1.sacada.x}</p>` : `<h1 class="t" style="font-size:27px">${a.titulo}</h1>`}${[...a.p1.frases, ...(S.partes[a.id + '.p2'] ? a.p2.frases : [])].map((x) => `<div style="padding:16px 0;border-bottom:2px solid var(--c2);display:flex;gap:12px;align-items:center"><div style="flex:1"><b style="font-size:20px">${ru(x.ru)}</b><div>${esc(x.pt)}</div><div class="sub pq" style="margin-top:4px">${x.nota}</div></div>${btSom(x.ru)}</div>`).join('')}${Object.keys(S.nova).filter((k) => k.startsWith(a.id + '.')).sort().map(reverNova).join('')}</div></main>`); },
   veraula(b) { const s = sess; A.rever(b); sess.volta = null; const x = $('.topo .x'); x.dataset.a = 'voltaCard'; A.voltaCard = () => { sess = s; aba = 'hoje'; TELA.card(s.p[s.i]); }; $('nav').remove(); },
-  conversa: () => copia(conversa(), 'Copiado. Cola no Claude e abre o modo de voz.'), resumo: () => copia(resumo(), 'Copiado. Me manda que eu escrevo o bloco 2.'),
+  conversa: () => copia(conversa(), 'Copiado. Cola no Claude e abre o modo de voz.'), resumo: () => copia(resumo(), 'Copiado. Cola no Claude.'),
   novo() { $('#extra').innerHTML = `<div style="background:var(--c2);padding:16px;margin-top:12px"><label for="nr" style="font-weight:700">Em russo</label><input id="nr" lang="ru" style="margin:6px 0 12px"><label for="np" style="font-weight:700">Em português</label><input id="np" style="margin:6px 0 12px"><button class="bt p" data-a="salvaNovo">Salvar card</button></div>`; $('#nr').focus(); },
   salvaNovo() { const n = linhas($('#nr').value + '|' + $('#np').value); if (!n) return aviso('Preenche os dois, com a frase em letra russa. Se já existe, não repito.'); tCards(); aviso('Card criado. Aparece amanhã.'); },
   pacote() { $('#extra').innerHTML = `<div style="background:var(--c2);padding:16px;margin-top:12px"><label for="pc" style="font-weight:700">Uma por linha: russo | português</label><textarea id="pc" rows="5" style="margin:6px 0 12px" placeholder="Я люблю футбол | Eu amo futebol"></textarea><button class="bt p" data-a="salvaPacote">Adicionar</button></div>`; $('#pc').focus(); },
@@ -391,7 +397,7 @@ const A = {
   async copiaDiario() { const t = $('#txt').value.trim(); if (!t) { aviso('Escreve pelo menos uma frase.'); return $('#txt').focus(); } guardaTexto({ d: hoje(), t }); salva(); copia(corrige(t), 'Copiado. Cola no Claude e volta com os cards.'); },
   guardaDiario() { const t = $('#txt').value.trim(); if (!t) { aviso('Escreve pelo menos uma frase.'); return $('#txt').focus(); } const n = linhas($('#cor').value); guardaTexto({ d: hoje(), t, ok: 1 }); const todos = concluiu('dir', 10); aba = 'hoje'; todos ? tFim() : tPasso('Texto guardado', n ? `${n} cards novos com os teus erros.` : 'Daqui a um mês tu relê e vê a diferença.', []); },
   baixa() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = `russo-backup-${hoje()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, sobe: () => $('#arq').click(),
-  entrar() { tHoje(); }, ...ACOES_PENEIRA, ...ACOES_SINC
+  entrar() { tHoje(); }, ...ACOES_PENEIRA, ...ACOES_NOVA, ...ACOES_TRILHA, ...ACOES_SINC
 };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a]?.(b); });
 document.addEventListener('input', (e) => { if (e.target.id === 'busca') { busca = e.target.value; tCards(); } });
@@ -401,9 +407,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !s
 /* ---------- abertura ---------- */
 function abertura() {
   app.dataset.d = hoje(); const f = S.ultimo ? difDias(S.ultimo, hoje()) : 0, sumiu = f > 2;
-  casca(`<main class="tela" style="background:#5c0a10;color:var(--cl);animation:none"><div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;background:radial-gradient(circle at 50% 62%,#C4161C,#6a0c12 85%)"><img src="abertura.jpg" alt="Urso comandante de quepe, com charuto e garrafa de vodka" style="display:block;width:100%;max-height:100%;object-fit:cover;object-position:50% 0;-webkit-mask-image:linear-gradient(transparent,#000 16%);mask-image:linear-gradient(transparent,#000 16%)"></div><div style="background:var(--p);padding:22px 22px calc(22px + env(safe-area-inset-bottom))"><h1 class="t" lang="ru" style="font-size:31px">${sumiu ? 'ГДЕ ТЫ БЫЛ?' : S.ultimo ? 'К БОЮ!' : 'ПРИВЕТ, ДАРИО!'}</h1><p style="margin:6px 0 16px;font-size:17px">${sumiu ? `Onde tu tava? Faz ${f} dias. Teu progresso tá salvo, bora voltar.` : S.ultimo ? 'À luta. O de hoje te espera.' : 'Oi, Dário! Tu começa do teu nível, sem alfabeto e sem "oi, tudo bem".'}</p><button class="bt" data-a="entrar" id="entrar">${sumiu ? 'Voltei, comandante' : S.ultimo ? 'Bora' : 'Começar'}</button></div></main>`, false);
+  casca(`<main class="tela" style="background:#5c0a10;color:var(--cl);animation:none"><div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;background:radial-gradient(circle at 50% 62%,#C4161C,#6a0c12 85%)"><video id="urso" src="abertura.mp4" poster="abertura.jpg" autoplay muted loop playsinline preload="auto" disablepictureinpicture aria-label="Urso comandante de quepe, com charuto e garrafa de vodka" style="display:block;aspect-ratio:1;width:100%;max-height:100%;object-fit:cover;object-position:50% 0;-webkit-mask-image:linear-gradient(transparent,#000 16%);mask-image:linear-gradient(transparent,#000 16%)"></video></div><div style="background:var(--p);padding:22px 22px calc(22px + env(safe-area-inset-bottom))"><h1 class="t" lang="ru" style="font-size:31px">${sumiu ? 'ГДЕ ТЫ БЫЛ?' : S.ultimo ? 'К БОЮ!' : 'ПРИВЕТ, ДАРИО!'}</h1><p style="margin:6px 0 16px;font-size:17px">${sumiu ? `Onde tu tava? Faz ${f} dias. Teu progresso tá salvo, bora voltar.` : S.ultimo ? 'À luta. O de hoje te espera.' : 'Oi, Dário! Tu começa do teu nível, sem alfabeto e sem "oi, tudo bem".'}</p><button class="bt" data-a="entrar" id="entrar">${sumiu ? 'Voltei, comandante' : S.ultimo ? 'Bora' : 'Começar'}</button></div></main>`, false);
+  const v = $('#urso'); v.muted = true; v.play().catch(() => {}); // sem vídeo, fica o pôster
+  v.onerror = () => { const i = new Image(); i.src = 'abertura.jpg'; i.alt = v.getAttribute('aria-label'); i.style.cssText = v.style.cssText; v.replaceWith(i); };
 }
-S.aberto === hoje() ? tHoje() : (S.aberto = hoje(), salva(), abertura());
+if (S.aberto !== hoje()) { S.aberto = hoje(); salva(); }
+abertura();
 sincroniza();
 navigator.storage?.persist?.().catch(() => {}); // pede pro celular nunca limpar o progresso
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
