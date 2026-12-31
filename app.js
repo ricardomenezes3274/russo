@@ -103,8 +103,9 @@ const seqViva = () => (S.ultimo && difDias(S.ultimo, hoje()) <= 1 ? S.seq : 0);
 let aba = 'hoje', sess = null, busca = '';
 const app = $('#app');
 const casca = (m, comNav = true) => { app.innerHTML = m + (comNav ? nav() : ''); };
-const nav = () => `<nav aria-label="Abas">${[['hoje', 'Hoje'], ['cards', 'Cards'], ['sons', 'Sons'], ['mapa', 'Mapa'], ['ver', 'Assistir']].map(([k, n]) => `<button data-a="aba" data-k="${k}" class="${aba === k ? 'on' : ''}" ${aba === k ? 'aria-current="page"' : ''}>${n}</button>`).join('')}</nav>`;
-const vai = (k) => { sess = null; aba = k; ({ hoje: tHoje, cards: tCards, sons: tSons, mapa: tMapa, ver: tVer, ajustes: tAjustes, diario: tDiario })[k](); };
+const nav = () => `<nav aria-label="Abas">${[['hoje', 'Hoje'], ['cards', 'Cards'], ['sons', 'Sons'], ['mapa', 'Mapa'], ['ver', 'Assistir']].map(([k, n]) => `<button data-a="aba" data-k="${k}" class="${naAba(k) ? 'on' : ''}" ${naAba(k) ? 'aria-current="page"' : ''}>${n}</button>`).join('')}</nav>`;
+const naAba = (k) => (aba === 'trilha' ? 'hoje' : aba) === k;
+const vai = (k) => { sess = null; aba = k; ({ hoje: tHoje, cards: tCards, sons: tSons, mapa: tMapa, ver: tVer, ajustes: tAjustes, diario: tDiario, trilha: tTrilha })[k](); };
 
 function tHoje() {
   abastece();
@@ -114,7 +115,7 @@ function tHoje() {
 <div style="position:relative"><button data-a="aba" data-k="ajustes" aria-label="Ajustes" class="x" style="position:absolute;right:-12px;top:-12px;background:var(--p)">${IC.eng}</button>
 <div style="font-weight:500">${SEM[new Date().getDay()]}</div><h1 class="t" lang="ru" style="font-size:41px;margin-top:4px">СЕГОДНЯ</h1><div>hoje</div>
 <div class="t" style="font-size:30px;margin-top:22px">${n} ${n === 1 ? 'dia' : 'dias'}</div><div style="font-size:15px;margin-top:2px">${n ? 'sem parar' : 'começa hoje'}</div></div></header>
-<div class="pad cresce"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-size:18px">Teu caminho</h2><span class="sub pq">${tudo ? 'dia feito' : min + ' min'}</span></div>
+<div class="pad cresce">${trilhaBotao()}<div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-size:18px">Teu caminho</h2><span class="sub pq">${tudo ? 'dia feito' : min + ' min'}</span></div>
 <div>${p.map((x, i) => `<button class="passo ${d.f[x.k] ? 'feito' : x === ag ? 'agora' : ''}" data-a="passo" data-k="${x.k}"><span class="num">${d.f[x.k] ? IC.ok : i + 1}</span><span class="m"><b>${x.t}</b><small>${x.s}</small></span><small class="sub" style="font-size:14px">${x.m} min</small></button>`).join('')}</div>${penConvite()}
 <div style="margin-top:auto;padding-top:12px">${tudo ? (PARTES.some((x) => !S.partes[x.k]) ? '<button class="bt p" data-a="extra">Fazer mais uma aula</button>' : `<button class="bt p" data-a="resumo">Bloco ${blocoFechado()} fechado: copiar resumo</button>`) : `<button class="bt" data-a="passo" data-k="${ag.k}" id="comecar">${Object.keys(d.f).length ? 'Continuar' : 'Começar'}</button>`}${S.partes[`b${blocoFechado()}r.p1`] === hoje() && PARTES.some((x) => !S.partes[x.k]) ? `<button class="bt f" data-a="resumo">Bloco ${blocoFechado()} fechado: copiar resumo</button>` : ''}${d.corrido ? '<button class="bt f" data-a="normal">Voltar pro dia normal</button>' : tudo || (d.f.rev && !d.cm) ? '' : '<button class="bt f" data-a="corrido">Dia corrido: só 10 min</button>'}</div></div></main>`);
 }
@@ -396,7 +397,7 @@ const A = {
   async copiaDiario() { const t = $('#txt').value.trim(); if (!t) { aviso('Escreve pelo menos uma frase.'); return $('#txt').focus(); } guardaTexto({ d: hoje(), t }); salva(); copia(corrige(t), 'Copiado. Cola no Claude e volta com os cards.'); },
   guardaDiario() { const t = $('#txt').value.trim(); if (!t) { aviso('Escreve pelo menos uma frase.'); return $('#txt').focus(); } const n = linhas($('#cor').value); guardaTexto({ d: hoje(), t, ok: 1 }); const todos = concluiu('dir', 10); aba = 'hoje'; todos ? tFim() : tPasso('Texto guardado', n ? `${n} cards novos com os teus erros.` : 'Daqui a um mês tu relê e vê a diferença.', []); },
   baixa() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = `russo-backup-${hoje()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, sobe: () => $('#arq').click(),
-  entrar() { tHoje(); }, ...ACOES_PENEIRA, ...ACOES_NOVA, ...ACOES_SINC
+  entrar() { tHoje(); }, ...ACOES_PENEIRA, ...ACOES_NOVA, ...ACOES_TRILHA, ...ACOES_SINC
 };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a]?.(b); });
 document.addEventListener('input', (e) => { if (e.target.id === 'busca') { busca = e.target.value; tCards(); } });
