@@ -7,6 +7,7 @@ Só arquivos parados: não precisa compilar nada.
 - `nova.js`: a aula nova, com 7 passos, e a fila de cards das aulas (12 itens novos por dia). `S.partes` diz que a parte foi feita, `S.nova` que foi feita na versão nova, `S.ent` o dia em que cada item virou card.
 - `papo.js`: o Papo do dia, no fim de cada parte nova. As frases dele são um card só (`:f`). As palavras de "Só reconhecer" não viram card novo.
 - `trilha.js`: a Trilha, com as 36 paradas. Bloco novo com aula: basta a aula existir em `AULAS` com o id certo (`b4a1`...).
+- `abertura.mp4`: vídeo da abertura, sem som. `abertura.jpg` é o pôster e a reserva. O `sw.js` responde pedidos `Range` com 206, senão o vídeo não toca no iPhone.
 - O ponto onde a aula parou (`russo-dario-meio`) e as gravações das provas de bloco (IndexedDB `russo-dario-audio`) ficam só no aparelho.
 - `app.js`: telas, cards (FSRS 5) e memória.
 - `palavras-russo.txt`: 328 linhas `russo | português`, com temas em `#`. É a lista da Peneira. O app lê a cópia em `palavras.js`: mudou uma, muda a outra.
